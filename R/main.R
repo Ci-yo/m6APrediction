@@ -3,8 +3,11 @@
 #' @return A data.frame of 5 factor columns nt_pos1..nt_pos5 (levels A,T,C,G).
 #' @export
 dna_encoding <- function(dna_strings){
-  stopifnot(length(dna_strings) >= 1L)
-  nn <- nchar(dna_strings[1]); stopifnot(nn == 5L)
+  if (!is.character(dna_strings) || length(dna_strings) < 1L ||
+      anyNA(dna_strings) || any(nchar(dna_strings) != 5L)) {
+    stop("Every dna_strings entry must be a non-missing DNA 5-mer.")
+  }
+  nn <- 5L
   seq_m <- matrix(unlist(strsplit(toupper(dna_strings), "")), ncol = nn, byrow = TRUE)
   if (any(!seq_m %in% c("A","T","C","G"))) stop("dna_strings must contain only A/T/C/G.")
   colnames(seq_m) <- paste0("nt_pos", 1:nn)
@@ -21,6 +24,8 @@ dna_encoding <- function(dna_strings){
 #'   evolutionary_conservation, DNA_5mer.
 #' @param threshold Numeric between 0 and 1; default 0.5.
 #' @return Input \code{df} with added columns \code{predicted_m6A_prob} and \code{predicted_m6A_status}.
+#' @details Positive means the unrounded probability is strictly greater than
+#'   threshold. Probabilities are displayed to three decimals; equality is Negative.
 #' @examples
 #' rf <- readRDS(system.file("extdata","rf_fit.rds", package = "m6APrediction"))
 #' path <- system.file("extdata","m6A_input_example.csv", package = "m6APrediction")
@@ -30,6 +35,13 @@ dna_encoding <- function(dna_strings){
 #' @import randomForest
 #' @importFrom stats predict
 prediction_multiple <- function(model, df, threshold = 0.5){
+  if (!is.numeric(threshold) || length(threshold) != 1L ||
+      !is.finite(threshold) || threshold < 0 || threshold > 1) {
+    stop("threshold must be one finite number between 0 and 1.")
+  }
+  if (!is.data.frame(df) || nrow(df) < 1L) {
+    stop("df must be a non-empty data.frame.")
+  }
   req <- c("gc_content","RNA_type","RNA_region","exon_length",
            "distance_to_junction","evolutionary_conservation","DNA_5mer")
   if (!all(req %in% names(df))) {
@@ -38,6 +50,17 @@ prediction_multiple <- function(model, df, threshold = 0.5){
   # 因子水平对齐
   allowed_type   <- c("mRNA","lincRNA","lncRNA","pseudogene")
   allowed_region <- c("CDS","intron","3'UTR","5'UTR")
+  if (anyNA(df$RNA_type) || any(!df$RNA_type %in% allowed_type) ||
+      anyNA(df$RNA_region) || any(!df$RNA_region %in% allowed_region)) {
+    stop("RNA_type or RNA_region contains a missing or unsupported category.")
+  }
+  numeric_cols <- c("gc_content", "exon_length", "distance_to_junction",
+                    "evolutionary_conservation")
+  if (any(!vapply(df[numeric_cols], function(x) {
+    is.numeric(x) && all(is.finite(x))
+  }, logical(1)))) {
+    stop("Numeric feature columns must contain finite numbers with no missing values.")
+  }
   df$RNA_type   <- factor(df$RNA_type,   levels = allowed_type)
   df$RNA_region <- factor(df$RNA_region, levels = allowed_region)
 
@@ -69,6 +92,8 @@ prediction_multiple <- function(model, df, threshold = 0.5){
 #' @param evolutionary_conservation Numeric; conservation score.
 #'
 #' @return A list with \code{prob_1} (numeric probability) and \code{label} (0/1).
+#' @details The label uses the same unrounded probability > threshold rule as
+#'   \code{prediction_multiple}; equality is negative.
 #'
 #' @examples
 #' rf <- readRDS(system.file("extdata","rf_fit.rds", package = "m6APrediction"))
@@ -93,5 +118,7 @@ prediction_single <- function(model, five_mer, threshold = 0.5,
   )
   res <- prediction_multiple(model, df, threshold)
   prob <- res$predicted_m6A_prob[1]
-  list(prob_1 = prob, label = as.integer(prob >= threshold))
+  # Match batch classification from the unrounded score, including ties.
+  list(prob_1 = prob,
+       label = as.integer(res$predicted_m6A_status[1] == "Positive"))
 }

@@ -21,6 +21,10 @@ Input \code{df} with added columns \code{predicted_m6A_prob} and \code{predicted
 \description{
 Predict probabilities and labels for multiple rows.
 }
+\details{
+Positive means the unrounded probability is strictly greater than
+threshold. Probabilities are displayed to three decimals; equality is Negative.
+}
 \examples{
 rf <- readRDS(system.file("extdata","rf_fit.rds", package = "m6APrediction"))
 path <- system.file("extdata","m6A_input_example.csv", package = "m6APrediction")

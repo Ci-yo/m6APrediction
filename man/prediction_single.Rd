@@ -42,6 +42,10 @@ A list with \code{prob_1} (numeric probability) and \code{label} (0/1).
 \description{
 Predict the probability and label for a single input using a fitted random forest model.
 }
+\details{
+The label uses the same unrounded probability > threshold rule as
+\code{prediction_multiple}; equality is negative.
+}
 \examples{
 rf <- readRDS(system.file("extdata","rf_fit.rds", package = "m6APrediction"))
 prediction_single(rf, "ATCGA", 0.5,
